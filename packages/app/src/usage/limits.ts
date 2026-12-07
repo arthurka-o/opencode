@@ -1,4 +1,4 @@
-import type { UsageLimitsBudget, UsageLimitsGo, UsageLimitsInfo } from "@opencode/client/promise"
+import type { UsageLimitsAllowance, UsageLimitsBudget, UsageLimitsInfo } from "@opencode/client/promise"
 
 /** The model the member is using, so a per-model budget shows this model's own counter. */
 export type CurrentModel = { readonly providerID: string; readonly modelID: string; readonly name: string }
@@ -51,17 +51,26 @@ export type Footer =
   | { readonly kind: "resets" | "budgets-reset"; readonly resetsAt: number }
   | { readonly kind: "credits-only" }
 
-export type GoRow = {
-  readonly window: "rolling" | "weekly" | "monthly"
+/** One window of a provider's allowance: how much of it is used, and when it ends. */
+export type AllowanceRow = {
+  readonly id: string
+  /** The provider's own name for the window, when it gives one. */
+  readonly name: string | undefined
   readonly percent: number
   readonly limited: boolean
   readonly resetsAt: number
 }
 
+/** A provider's allowance, with the windows it reports. */
+export type AllowanceView = {
+  readonly allowance: UsageLimitsAllowance
+  readonly rows: readonly AllowanceRow[]
+}
+
 export type UsageView = {
   readonly workspace: string | undefined
   readonly callout?: Callout
-  readonly go?: readonly GoRow[]
+  readonly allowances: readonly AllowanceView[]
   readonly budgets: readonly BudgetRow[]
   /** A callout explains why paid models are paused, so the budgets are shown as context. */
   readonly dimmed: boolean
@@ -92,9 +101,12 @@ export function usageView(
   const resetsAt = Math.min(...info.budgets.map((budget) => budget.resetsAt))
 
   return {
-    workspace: info.workspace.name,
+    workspace: info.workspace?.name,
     callout,
-    go: info.go && goRows(info.go),
+    // An allowance with no windows has nothing to meter; its usage link still reaches the footer.
+    allowances: info.allowances
+      .filter((allowance) => allowance.windows.length > 0)
+      .map((allowance) => ({ allowance, rows: allowanceRows(allowance) })),
     budgets: budgets.map((entry, index) => ({
       id: entry.budget.id,
       label: label(entry.budget),
@@ -125,25 +137,57 @@ export function usageView(
   }
 }
 
-/** The Go allowance's windows, shortest first. */
-export function goRows(go: UsageLimitsGo): readonly GoRow[] {
-  return (["rolling", "weekly", "monthly"] as const).map((window) => ({ window, ...go[window] }))
+/** A provider's allowance windows, in the order the provider reports them. */
+export function allowanceRows(allowance: UsageLimitsAllowance): readonly AllowanceRow[] {
+  return allowance.windows.map((window) => ({
+    id: window.id,
+    name: window.name,
+    percent: window.percent,
+    limited: window.limited,
+    resetsAt: window.resetsAt,
+  }))
 }
 
-/** What the model picker's Go meter says: the highest window's percent, or when Go serves requests again. */
-export type GoMeter =
+/** The windows OpenCode names itself; a provider's other windows are named by the provider. */
+export type WindowKind = "rolling" | "weekly" | "monthly"
+
+/** What kind of window a provider's window is, when OpenCode knows it by one. */
+export function windowKind(id: string): WindowKind | undefined {
+  if (id === "rolling" || id === "weekly" || id === "monthly") return id
+
+  return undefined
+}
+
+/** The name OpenCode gives a window, when it knows the window by one. */
+export function windowKey(id: string) {
+  switch (windowKind(id)) {
+    case "rolling":
+      return "usage.allowance.window.rolling" as const
+    case "weekly":
+      return "usage.allowance.window.weekly" as const
+    case "monthly":
+      return "usage.allowance.window.monthly" as const
+    default:
+      return undefined
+  }
+}
+
+/** What the model picker's meter says: the highest window's percent, or when the provider serves requests again. */
+export type AllowanceMeter =
   | { readonly kind: "used"; readonly percent: number }
   | { readonly kind: "limited"; readonly resetsAt: number }
 
 /**
- * The Go meter for the model picker. Go refuses requests until the last limited window resets. Otherwise the meter
- * reads the highest window, so its label never switches between windows.
+ * The meter for the model picker. A provider refuses requests until its last limited window resets. Otherwise the
+ * meter reads the highest window, so its label never switches between windows.
  */
-export function goMeter(go: UsageLimitsGo): GoMeter {
-  const rows = goRows(go)
+export function allowanceMeter(allowance: UsageLimitsAllowance): AllowanceMeter {
+  const rows = allowanceRows(allowance)
   const limited = rows.filter((row) => row.limited)
 
   if (limited.length > 0) return { kind: "limited", resetsAt: Math.max(...limited.map((row) => row.resetsAt)) }
+
+  if (rows.length === 0) return { kind: "used", percent: 0 }
 
   return { kind: "used", percent: Math.max(...rows.map((row) => row.percent)) }
 }

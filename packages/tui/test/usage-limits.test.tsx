@@ -36,6 +36,7 @@ test("shows what the workspace's limits leave and why a refused turn stopped", a
   // One request that fills Sol's context costs $4, so the $6 left won't cover three.
   const limits = {
     workspace: { id: "wrk_1", name: "Acme", usageURL: "https://opencode.ai/wrk_1/activity/overview" },
+    allowances: [],
     budgets: [
       {
         id: "picked",
@@ -175,9 +176,13 @@ test("/usage lists the Go allowance above the Console limits once the workspace 
   }
   const resetsAt = Date.parse("2026-11-01T00:00:00Z")
   const go = {
-    rolling: { percent: 100, limited: true, resetsAt },
-    weekly: { percent: 61.6, limited: false, resetsAt },
-    monthly: { percent: 30, limited: false, resetsAt },
+    providerID: "opencode-go",
+    name: "OpenCode Go",
+    windows: [
+      { id: "rolling", percent: 100, limited: true, resetsAt },
+      { id: "weekly", percent: 61.6, limited: false, resetsAt },
+      { id: "monthly", percent: 30, limited: false, resetsAt },
+    ],
   }
   const open = async (withGo: boolean) => {
     await using state = await tmpdir()
@@ -208,7 +213,7 @@ test("/usage lists the Go allowance above the Console limits once the workspace 
             location,
             data: {
               workspace: { id: "wrk_1", name: "Acme", usageURL: "https://opencode.ai/wrk_1/activity/overview" },
-              ...(withGo ? { go } : {}),
+              allowances: withGo ? [go] : [],
               budgets: [],
             },
           })

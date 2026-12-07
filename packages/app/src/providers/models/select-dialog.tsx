@@ -68,6 +68,7 @@ import { useIntegrations } from "@/providers/catalog/integrations"
 import { CONSOLE_INTEGRATION } from "@/providers/connect/dialog-machine"
 import { providerAccounts } from "@/settings/providers/accounts"
 import { useProviderAccountActions } from "@/settings/providers/account-actions"
+import { AllowanceMeter } from "@/usage/allowance-meter"
 import { accountSection, pickerSections, signInAccounts, splitFreeModels, type PickerSection } from "./picker-sections"
 import { WorkspaceHeader } from "./picker-header"
 import "@/settings/settings.css"
@@ -601,8 +602,13 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
 
   const go = () => controller.all().some((item) => item.provider.id === "opencode-go")
 
-  // Loaded with the budgets above. Only a workspace the member subscribes to Go in has an allowance.
-  const goUsage = () => data.location.usage.limits(location().ref)?.go
+  // Loaded with the budgets above. A provider's allowance shows on its own group in the picker.
+  const allowances = createMemo(() => data.location.usage.limits(location().ref)?.allowances ?? [])
+
+  const allowanceFor = (providerID: string) =>
+    allowances().find((allowance) => allowance.providerID === providerID && allowance.windows.length > 0)
+
+  const goUsage = () => allowanceFor("opencode-go")
 
   // `navigated`: the arrows have moved through the results since the query last changed.
   const [query, setQuery] = createStore({ search: "", navigated: false })
@@ -979,7 +985,7 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
 
   const headerTrigger = (target: EventTarget | null): target is HTMLElement =>
     target instanceof HTMLElement &&
-    target.matches('[data-slot="model-dialog-account"], [data-slot="go-meter-trigger"]')
+    target.matches('[data-slot="model-dialog-account"], [data-slot="allowance-meter-trigger"]')
 
   const inDialog = (target: EventTarget | null) =>
     target instanceof Node &&
@@ -1231,6 +1237,17 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
                       <span class="min-w-0 truncate">
                         {row.list ? language.t(listTitles[row.list]) : row.item.provider.name}
                       </span>
+                      {/* A provider's own group shows what its plan has used, like the OpenCode group does. */}
+                      <Show when={!row.list && allowanceFor(row.item.provider.id)}>
+                        {(allowance) => (
+                          <span class="ms-auto flex min-w-0 ps-2">
+                            <AllowanceMeter
+                              allowance={allowance()}
+                              onViewAll={() => void dialog.show(() => <DialogUsage location={location().ref} />)}
+                            />
+                          </span>
+                        )}
+                      </Show>
                     </span>
                   }
                 >

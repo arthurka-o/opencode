@@ -22,14 +22,15 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { useData } from "@/runtime/server/current"
 import { useUsageFormat } from "./format"
 import {
+  type AllowanceRow,
   type BudgetLabel,
   type BudgetNote,
   type BudgetRow,
   type Callout,
   type CurrentModel,
-  type GoRow,
   type LimitAction,
   usageView,
+  windowKey,
 } from "./limits"
 import {
   selectUsageDialogView,
@@ -40,7 +41,7 @@ import {
 } from "./machine"
 import "./dialog.css"
 
-/** The Usage dialog: the location's OpenCode Go allowance and Console budgets, refreshed when it opens. */
+/** The Usage dialog: the location's provider allowances and Console budgets, refreshed when it opens. */
 export function DialogUsage(props: {
   location: LocationRef
   /** The model in use, so a per-model budget shows this model's counter. */
@@ -64,10 +65,19 @@ export function DialogUsage(props: {
   const ready = createMemo(() => {
     const current = view()
 
-    return current.status === "ready" ? current.info : undefined
+    if (current.status !== "ready") return undefined
+
+    // Nothing to show without a Console workspace or a provider allowance.
+    return current.info.workspace || current.info.allowances.length > 0 ? current.info : undefined
   })
 
   let timer: ReturnType<typeof setTimeout> | undefined
+
+  const unavailable = () => {
+    const current = view()
+
+    return current.status === "ready" ? current.info.unavailable : undefined
+  }
 
   const dispatch = (event: UsageDialogEvent) => {
     const previous = untrack(usageState)
@@ -130,12 +140,12 @@ export function DialogUsage(props: {
       fallback={
         <UsageFrame>
           <Switch>
-            <Match when={view().status === "signed-out"}>
+            <Match when={view().status === "signed-out" || view().status === "ready"}>
               <div class="flex flex-col px-3 pb-3">
                 <Panel gap={8}>
                   <Message
-                    title={language.t("usage.signedOut.title")}
-                    body={language.t("usage.signedOut.body")}
+                    title={language.t(unavailable()?.length ? "usage.error" : "usage.signedOut.title")}
+                    body={language.t(unavailable()?.length ? "usage.unavailable.body" : "usage.signedOut.body")}
                   />
                 </Panel>
               </div>
@@ -311,23 +321,38 @@ export function UsageDialogContent(props: {
     props.onSwitchModel?.()
   }
 
+  // Where the member reads their usage: the workspace's page, or the plan's own when there is no workspace.
+  const details = () =>
+    props.info.workspace?.usageURL ?? props.info.allowances.find((allowance) => allowance.usageURL)?.usageURL
+
   return (
     <UsageFrame
       footer={
         <>
           <span class="flex h-7 min-w-0 flex-1 items-center">
-            <Line class="text-v2-text-text-faint">{footer()}</Line>
+            {/* The reset the budgets share, which only a workspace has. */}
+            <Show when={props.info.workspace}>
+              <Line class="text-v2-text-text-faint">{footer()}</Line>
+            </Show>
           </span>
-          <Button
-            variant="ghost"
-            class="text-v2-text-text-muted!"
-            onClick={() => platform.openExternal(props.info.workspace.usageURL)}
-          >
-            {language.t("usage.footer.details")}
-          </Button>
+          <Show when={details()}>
+            {(url) => (
+              <Button variant="ghost" class="text-v2-text-text-muted!" onClick={() => platform.openExternal(url())}>
+                {language.t("usage.footer.details")}
+              </Button>
+            )}
+          </Show>
         </>
       }
     >
+      {/* A source that failed while another answered: the rest of the dialog still shows. */}
+      <Show when={props.info.unavailable?.length}>
+        <div class="px-4">
+          <p class="m-0 text-[13px] leading-text-base font-[440] tracking-[-0.04px] text-v2-text-text-muted">
+            {language.t("usage.unavailable.body")}
+          </p>
+        </div>
+      </Show>
       <Show when={view().callout}>
         {(value) => (
           <div data-slot="usage-callout" class="flex items-stretch gap-0.5 px-4">
@@ -341,39 +366,43 @@ export function UsageDialogContent(props: {
           </div>
         )}
       </Show>
-      <Show when={view().go}>
-        {(rows) => (
-          <Section label={language.t("usage.section.go")}>
+      <For each={view().allowances}>
+        {(entry) => (
+          <Section label={entry.allowance.name} badge={entry.allowance.plan}>
             <Panel>
-              <For each={rows()}>
+              <For each={entry.rows}>
                 {(row, index) => (
                   <>
                     <Show when={index() > 0}>
                       <Divider />
                     </Show>
-                    <GoItem row={row} used={language.t("usage.go.used", { percent: Math.round(row.percent) })}>
-                      {language.t("usage.go.resetsIn", { duration: format.duration(row.resetsAt) })}
-                    </GoItem>
+                    <AllowanceItem
+                      row={row}
+                      used={language.t("usage.allowance.used", { percent: Math.round(row.percent) })}
+                    >
+                      {language.t("usage.allowance.resetsIn", { duration: format.duration(row.resetsAt) })}
+                    </AllowanceItem>
                   </>
                 )}
               </For>
             </Panel>
           </Section>
         )}
-      </Show>
-      <Section label={language.t("usage.section.console")} badge={view().workspace} dimmed={view().dimmed}>
-        <Show
-          when={view().budgets.length > 0}
-          fallback={
-            <Panel gap={8}>
-              <Message
-                title={language.t("usage.empty.title")}
-                body={language.t("usage.empty.body", { workspace: workspace() })}
-              />
-            </Panel>
-          }
-        >
-          <Panel>
+      </For>
+      <Show when={props.info.workspace}>
+        <Section label={language.t("usage.section.console")} badge={view().workspace} dimmed={view().dimmed}>
+          <Show
+            when={view().budgets.length > 0}
+            fallback={
+              <Panel gap={8}>
+                <Message
+                  title={language.t("usage.empty.title")}
+                  body={language.t("usage.empty.body", { workspace: workspace() })}
+                />
+              </Panel>
+            }
+          >
+            <Panel>
             <For each={view().budgets}>
               {(row, index) => (
                 <>
@@ -426,7 +455,8 @@ export function UsageDialogContent(props: {
             </Show>
           </Panel>
         </Show>
-      </Section>
+        </Section>
+      </Show>
     </UsageFrame>
   )
 }
@@ -510,13 +540,19 @@ function Line(props: { class?: string; children: JSX.Element }) {
   )
 }
 
-function GoItem(props: { row: GoRow; used: string; children: JSX.Element }) {
+function AllowanceItem(props: { row: AllowanceRow; used: string; children: JSX.Element }) {
   const language = useLanguage()
+
+  const label = () => {
+    const key = windowKey(props.row.id)
+
+    return key ? language.t(key) : (props.row.name ?? props.row.id)
+  }
 
   return (
     <Item>
       <div class="flex items-center justify-between self-stretch">
-        <Line class="font-[530] text-v2-text-text-base">{language.t(`usage.go.${props.row.window}`)}</Line>
+        <Line class="font-[530] text-v2-text-text-base">{label()}</Line>
         <Spend status={props.used} reached={props.row.limited}>
           {props.children}
         </Spend>

@@ -17,7 +17,8 @@ const goIntegration = {
 const goUsage = (percents: [number, number, number], limited = false): UsageLimitsInfo => {
   const now = Date.now()
 
-  const window = (percent: number, hours: number) => ({
+  const window = (id: string, percent: number, hours: number) => ({
+    id,
     percent,
     limited: limited && percent >= 100,
     resetsAt: now + hours * 3_600_000,
@@ -25,7 +26,17 @@ const goUsage = (percents: [number, number, number], limited = false): UsageLimi
 
   return {
     workspace: { id: "wrk_lab", name: "Personal", usageURL: "https://opencode.ai/workspace/wrk_lab/usage" },
-    go: { rolling: window(percents[0], 2), weekly: window(percents[1], 96), monthly: window(percents[2], 432) },
+    allowances: [
+      {
+        providerID: "opencode-go",
+        name: "OpenCode Go",
+        windows: [
+          window("rolling", percents[0], 2),
+          window("weekly", percents[1], 96),
+          window("monthly", percents[2], 432),
+        ],
+      },
+    ],
     budgets: [],
   }
 }
@@ -104,5 +115,5 @@ export const ProvidersGoLimited = {
 
 /** A Go connection whose workspace reports no allowance leaves the row unchanged. */
 export const ProvidersGoNoAllowance = {
-  render: () => <SettingsLab tab="providers" usage={{ ...goUsage([35, 62, 41]), go: undefined }} />,
+  render: () => <SettingsLab tab="providers" usage={{ ...goUsage([35, 62, 41]), allowances: [] }} />,
 }

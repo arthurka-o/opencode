@@ -1,11 +1,11 @@
-import type { UsageLimitsGo } from "@opencode/client/promise"
+import type { UsageLimitsAllowance } from "@opencode/client/promise"
 import { Badge } from "@opencode/ui/badge"
 import { Icon } from "@opencode/ui/icon"
 import { Menu } from "@opencode/ui/menu"
 import { For, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { ProviderAccount } from "@/settings/providers/accounts"
-import { GoMeter } from "@/usage/go-meter"
+import { AllowanceMeter } from "@/usage/allowance-meter"
 
 /**
  * The header of OpenCode's own models in the model picker: the provider's name, the active Console account and its plan,
@@ -19,7 +19,7 @@ export function WorkspaceHeader(props: {
   /** The workspace has Go. Go's team plans read the same, and other accounts' plans are unknown. */
   go: boolean
   /** The workspace's Go allowance, one per member across every Go model. */
-  usage: UsageLimitsGo | undefined
+  usage: UsageLimitsAllowance | undefined
   onActivate: (account: ProviderAccount) => void
   onAdd: () => void
   onManage: () => void
@@ -101,7 +101,7 @@ export function WorkspaceHeader(props: {
       <Show when={props.usage}>
         {(usage) => (
           <span class="ms-auto flex min-w-0 ps-2">
-            <GoMeter go={usage()} onViewAll={props.onViewUsage} />
+            <AllowanceMeter allowance={usage()} onViewAll={props.onViewUsage} />
           </span>
         )}
       </Show>

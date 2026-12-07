@@ -35,15 +35,32 @@ const anthropic = (spent: number) =>
 
 const pool = (spent: number) => budget({ id: "pool", scope: "combined", shared: true, limit: 1_000, spent })
 
+/** A MiniMax M Plan allowance, with the 5-hour and weekly windows the plan reports. */
+const minimax = {
+  providerID: "minimax-coding-plan",
+  name: "MiniMax Token Plan",
+  usageURL: "https://platform.minimax.io/console/usage",
+  windows: [
+    { id: "rolling", percent: 16, limited: false, resetsAt: Date.now() + 3 * hour },
+    { id: "weekly", percent: 41, limited: false, resetsAt: Date.now() + 100 * hour },
+  ],
+}
+
 const info = (budgets: UsageLimitsBudget[], go?: "available" | "limited"): UsageLimitsInfo => ({
   workspace: { id: "wrk_1", name: "Acme", usageURL: "https://opencode.ai/wrk_1/activity/overview" },
-  go: go
-    ? {
-        rolling: { percent: go === "limited" ? 100 : 42, limited: go === "limited", resetsAt: Date.now() + 3 * hour },
-        weekly: { percent: 18, limited: false, resetsAt: Date.now() + 100 * hour },
-        monthly: { percent: 7, limited: false, resetsAt: Date.now() + 500 * hour },
-      }
-    : undefined,
+  allowances: go
+    ? [
+        {
+          providerID: "opencode-go",
+          name: "OpenCode Go",
+          windows: [
+            { id: "rolling", percent: go === "limited" ? 100 : 42, limited: go === "limited", resetsAt: Date.now() + 3 * hour },
+            { id: "weekly", percent: 18, limited: false, resetsAt: Date.now() + 100 * hour },
+            { id: "monthly", percent: 7, limited: false, resetsAt: Date.now() + 500 * hour },
+          ],
+        },
+      ]
+    : [],
   budgets,
 })
 
@@ -127,6 +144,28 @@ export const OutOfCredits = { render: () => <UsageLab credits info={info([anthro
 export const NoBudgets = { render: () => <UsageLab info={info([])} /> }
 
 export const GoLimitReached = { render: () => <UsageLab info={info([pool(394.57)], "limited")} /> }
+
+export const ProviderPlans = {
+  render: () => (
+    <UsageLab
+      info={{
+        allowances: [
+          {
+            providerID: "opencode-go",
+            name: "OpenCode Go",
+            usageURL: "https://opencode.ai/console/wrk_1/activity/overview",
+            windows: [
+              { id: "rolling", percent: 42, limited: false, resetsAt: Date.now() + 3 * hour },
+              { id: "weekly", percent: 18, limited: false, resetsAt: Date.now() + 100 * hour },
+            ],
+          },
+          minimax,
+        ],
+        budgets: [],
+      }}
+    />
+  ),
+}
 
 export const LoadFailed = {
   render: () => (

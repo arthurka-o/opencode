@@ -49,11 +49,11 @@ export function useUsageLimits() {
     models: () => data.location.model.list(ref()) ?? [],
     usage,
     /** The workspace's Go allowance, shown at the top of `/usage`. */
-    go: () => info()?.go,
+    go: () => info()?.allowances.find((allowance) => allowance.providerID === "opencode-go"),
     served: (providerID: string) => servedByConsole(providers().get(providerID)),
     /** A paid model OpenCode Console serves without any limit on it. */
     unlimited: (model: ModelInfo) =>
-      Boolean(info()) &&
+      Boolean(info()?.workspace) &&
       servedByConsole(providers().get(model.providerID)) &&
       !model.cost.every((cost) => cost.input === 0) &&
       usage(model) === undefined,
@@ -89,7 +89,11 @@ export function DialogUsage() {
   const go = createMemo(() => {
     const value = limits.go()
     if (!value) return []
-    return GO_WINDOWS.map(([window, title]) => ({ title, value: `go:${window}`, meter: value[window] }))
+    return value.windows.map((window) => ({
+      title: GO_WINDOWS.find(([id]) => id === window.id)?.[1] ?? window.name ?? window.id,
+      value: `go:${window.id}`,
+      meter: window,
+    }))
   })
   // Spend shared between models would look counted twice on every row, so only the selected one shows it.
   const [active, setActive] = createSignal<string>()
@@ -103,7 +107,7 @@ export function DialogUsage() {
           <DialogSelect
             title="Usage"
             description={[
-              info().workspace.name ? `Workspace: ${info().workspace.name}` : undefined,
+              info().workspace?.name ? `Workspace: ${info().workspace?.name}` : undefined,
               rows().length > 0
                 ? `${go().length > 0 ? "Console limits reset" : "Resets"} ${formatReset(resets())}`
                 : undefined,
@@ -141,10 +145,12 @@ export function DialogUsage() {
           />
         )}
       </Match>
-      <Match when={limits.info() === null}>
+      <Match when={limits.info() !== undefined}>
         <DialogLayout header={<DialogHeader title="Usage" />}>
           <text fg={theme.text.muted} wrapMode="word">
-            Sign in to OpenCode Console with /connect to see your workspace's usage limits.
+            {limits.info()?.unavailable?.includes("opencode")
+              ? "OpenCode Console usage could not be loaded. Reopen /usage to retry."
+              : "Sign in to OpenCode Console with /connect to see your workspace's usage limits."}
           </text>
         </DialogLayout>
       </Match>
@@ -168,7 +174,7 @@ export function DialogUsageModel(props: { model: ModelInfo }) {
     const level = usageLevel(value, props.model)
     return level === "out" || level === "reached"
   }
-  const workspace = () => limits.info()?.workspace.name
+  const workspace = () => limits.info()?.workspace?.name
 
   return (
     <DialogLayout
@@ -309,7 +315,7 @@ export function useLimitNotice(message: () => SessionMessageAssistant) {
       }
     if (error.status === 402 && limits.served(value.model.providerID))
       return {
-        title: `${limits.info()?.workspace.name ?? "Your workspace"} is out of credits`,
+        title: `${limits.info()?.workspace?.name ?? "Your workspace"} is out of credits`,
         body: "Paid models are paused until an admin adds credits in OpenCode Console.",
       }
     return undefined
