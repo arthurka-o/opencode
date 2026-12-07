@@ -20418,6 +20418,9 @@
               "openai_usage": {
                 "type": "boolean"
               },
+              "minimax_usage": {
+                "type": "boolean"
+              },
               "todo": {
                 "type": "boolean"
               },

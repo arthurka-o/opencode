@@ -9,6 +9,7 @@ export const wildcard = "all"
  */
 export const registry = {
   openai_usage: "Show ChatGPT subscription usage in the usage dialog.",
+  minimax_usage: "Show MiniMax M Plan usage in the usage dialog.",
   todo: "Enable the experimental todowrite tool. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=todo or experimental.todo: true.",
   media_blob: "Store new session media once in a deduplicated blob table instead of inline in every message row.",
   artifacts: "Enable experimental artifacts backed by pluggable providers.",

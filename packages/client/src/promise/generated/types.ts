@@ -2894,6 +2894,7 @@ export type ConfigEntry =
           codemode_vm?: boolean
           all_flags?: boolean
           openai_usage?: boolean
+          minimax_usage?: boolean
           todo?: boolean
           media_blob?: boolean
           artifacts?: boolean
