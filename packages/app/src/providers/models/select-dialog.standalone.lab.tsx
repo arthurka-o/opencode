@@ -100,6 +100,15 @@ const models: LabModel[] = [
     outputCost: 15,
     variants: { thinking: {} },
   }),
+  makeModel({
+    id: "MiniMax-M3",
+    name: "MiniMax M3",
+    providerID: "minimax-coding-plan",
+    providerName: "MiniMax Token Plan",
+    family: "minimax",
+    inputCost: 1,
+    outputCost: 3,
+  }),
 ]
 
 // Enough rows under one provider that the list scrolls, below the favorite's own group.
@@ -175,7 +184,37 @@ const goUsage = (percents: [number, number, number], limited = false): UsageLimi
 
   return {
     workspace: { id: "wrk_lab", name: "Personal", usageURL: "https://opencode.ai/workspace/wrk_lab/usage" },
-    go: { rolling: window(percents[0], 2), weekly: window(percents[1], 96), monthly: window(percents[2], 432) },
+    allowances: [
+      {
+        providerID: "opencode-go",
+        name: "OpenCode Go",
+        windows: [
+          { id: "rolling", ...window(percents[0], 2) },
+          { id: "weekly", ...window(percents[1], 96) },
+          { id: "monthly", ...window(percents[2], 432) },
+        ],
+      },
+    ],
+    budgets: [],
+  }
+}
+
+/** A MiniMax Token Plan allowance, with the 5-hour and weekly windows the plan reports. */
+const minimaxUsage = (percents: [number, number]): UsageLimitsInfo => {
+  const now = Date.now()
+
+  return {
+    allowances: [
+      {
+        providerID: "minimax-coding-plan",
+        name: "MiniMax Token Plan",
+        usageURL: "https://platform.minimax.io/console/usage",
+        windows: [
+          { id: "rolling", percent: percents[0], limited: false, resetsAt: now + 2 * 3_600_000 },
+          { id: "weekly", percent: percents[1], limited: false, resetsAt: now + 96 * 3_600_000 },
+        ],
+      },
+    ],
     budgets: [],
   }
 }
@@ -327,6 +366,15 @@ export const WorkspaceGoLimited = {
   render: () => (
     <DialogLabRuntime integrations={consoleAccounts("Personal")} usageLimits={goUsage([100, 78, 52], true)}>
       <SelectorLab workspace />
+    </DialogLabRuntime>
+  ),
+}
+
+/** A provider's own plan: MiniMax's Token Plan shows what its windows have used on its group. */
+export const ProviderPlan = {
+  render: () => (
+    <DialogLabRuntime usageLimits={minimaxUsage([16, 41])}>
+      <SelectorLab />
     </DialogLabRuntime>
   ),
 }

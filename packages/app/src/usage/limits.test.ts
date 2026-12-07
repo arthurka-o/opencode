@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { UsageLimitsBudget, UsageLimitsInfo } from "@opencode/client/promise"
-import { goMeter, goRows, modelBadge, modelUsage, usageLevel, usageView } from "./limits"
+import { allowanceMeter, allowanceRows, modelBadge, modelUsage, usageLevel, usageView } from "./limits"
 
 const RESET = Date.UTC(2026, 10, 1)
 
@@ -182,19 +182,64 @@ describe("modelBadge", () => {
   })
 })
 
-describe("goMeter", () => {
-  const meter = (percent: number, limited = false, resetsAt = RESET) => ({ percent, limited, resetsAt })
+describe("usageView allowances", () => {
+  const allowance = (windows: { id: string; percent: number }[]) => ({
+    providerID: "minimax-coding-plan",
+    name: "MiniMax Token Plan",
+    usageURL: "https://platform.minimax.io/console/usage",
+    windows: windows.map((window) => ({ ...window, limited: false, resetsAt: RESET })),
+  })
+
+  test("keeps an allowance with windows and drops one without", () => {
+    const view = usageView({ ...info(), allowances: [allowance([]), allowance([{ id: "rolling", percent: 44 }])] })
+
+    expect(view.allowances.map((entry) => entry.allowance.name)).toEqual(["MiniMax Token Plan"])
+    expect(view.allowances[0]?.rows.map((row) => row.id)).toEqual(["rolling"])
+  })
+})
+
+describe("allowanceMeter", () => {
+  const allowance = (windows: { id: string; percent: number; limited?: boolean; resetsAt?: number }[]) => ({
+    providerID: "opencode-go",
+    name: "OpenCode Go",
+    windows: windows.map((window) => ({
+      id: window.id,
+      percent: window.percent,
+      limited: window.limited ?? false,
+      resetsAt: window.resetsAt ?? RESET,
+    })),
+  })
 
   test("reads the highest window, whichever it is", () => {
-    const go = { rolling: meter(10), weekly: meter(62), monthly: meter(40) }
-    expect(goRows(go).map((row) => row.window)).toEqual(["rolling", "weekly", "monthly"])
-    expect(goMeter(go)).toEqual({ kind: "used", percent: 62 })
-    expect(goMeter({ ...go, rolling: meter(80) })).toEqual({ kind: "used", percent: 80 })
+    const go = allowance([
+      { id: "rolling", percent: 10 },
+      { id: "weekly", percent: 62 },
+      { id: "monthly", percent: 40 },
+    ])
+
+    expect(allowanceRows(go).map((row) => row.id)).toEqual(["rolling", "weekly", "monthly"])
+    expect(allowanceMeter(go)).toEqual({ kind: "used", percent: 62 })
+    expect(
+      allowanceMeter(
+        allowance([
+          { id: "rolling", percent: 80 },
+          { id: "weekly", percent: 62 },
+        ]),
+      ),
+    ).toEqual({ kind: "used", percent: 80 })
   })
 
   test("a limited window holds requests until the last limited window resets", () => {
     const later = RESET + 86_400_000
-    expect(goMeter({ rolling: meter(100, true), weekly: meter(100, true, later), monthly: meter(40) })).toEqual({
+    expect(
+      allowanceMeter(
+        allowance([
+          { id: "rolling", percent: 100, limited: true },
+          { id: "weekly", percent: 100, limited: true, resetsAt: later },
+          { id: "monthly", percent: 40 },
+        ]),
+      ),
+    ).toEqual({
       kind: "limited",
       resetsAt: later,
     })

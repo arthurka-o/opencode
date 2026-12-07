@@ -1,4 +1,4 @@
-[data-slot="go-meter-trigger"] {
+[data-slot="allowance-meter-trigger"] {
   display: inline-flex;
   min-width: 0;
   height: 20px;
@@ -30,13 +30,13 @@
 }
 
 /* Square-ended lines: the 5-hour dashes over the solid weekly line. */
-[data-slot="go-meter-bars"] {
+[data-slot="allowance-meter-bars"] {
   display: block;
   flex: none;
   shape-rendering: crispEdges;
 }
 
-[data-slot="go-meter-dash"] {
+[data-slot="allowance-meter-dash"] {
   fill: var(--v2-background-bg-layer-04);
 
   &[data-filled] {
@@ -49,12 +49,12 @@
 }
 
 /* Wider than the shared menu's 160px minimum, so each window's bar has room. */
-[data-component="menu-v2-content"][data-slot="go-meter-popover"] {
+[data-component="menu-v2-content"][data-slot="allowance-meter-popover"] {
   min-width: 288px;
   /* The Usage dialog's reached colour, for the windows' bars and percents. */
   --usage-reached: var(--v2-red-900);
 }
 
-[data-color-scheme="dark"] [data-component="menu-v2-content"][data-slot="go-meter-popover"] {
+[data-color-scheme="dark"] [data-component="menu-v2-content"][data-slot="allowance-meter-popover"] {
   --usage-reached: var(--v2-state-fg-danger);
 }

@@ -2,7 +2,7 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import { createEffect, Show } from "solid-js"
 import { useData } from "@/runtime/server/current"
 import { DialogUsage } from "@/usage/dialog"
-import { GoMeter } from "@/usage/go-meter"
+import { AllowanceMeter } from "@/usage/allowance-meter"
 
 /**
  * The workspace's Go allowance on the connected OpenCode Go row. It shows only once the workspace reports an
@@ -16,10 +16,17 @@ export function SettingsGoUsage(props: { directory: string | undefined }) {
   createEffect(() => void data.location.usage.sync(location()).catch(() => undefined))
 
   return (
-    <Show when={data.location.usage.limits(location())?.go}>
-      {(go) => (
+    <Show
+      when={data.location.usage
+        .limits(location())
+        ?.allowances.find((allowance) => allowance.providerID === "opencode-go")}
+    >
+      {(allowance) => (
         <span class="ms-auto flex min-w-0">
-          <GoMeter go={go()} onViewAll={() => void dialog.show(() => <DialogUsage location={location()} />)} />
+          <AllowanceMeter
+            allowance={allowance()}
+            onViewAll={() => void dialog.show(() => <DialogUsage location={location()} />)}
+          />
         </span>
       )}
     </Show>
